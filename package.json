@@ -1,10 +1,11 @@
 {
   "name": "crypto-ink-tui",
-  "version": "0.1.0",
-  "description": "Interactive React Ink terminal dashboard for Hyperliquid perps and cross-exchange crypto prices, spreads and latency across 10 exchanges. No API keys needed.",
+  "version": "0.1.1",
+  "description": "Interactive React Ink terminal dashboard (TUI) for Hyperliquid perps and cross-exchange crypto prices, spreads and latency across 10 exchanges via the Siebly TypeScript SDKs. No API keys needed.",
   "type": "module",
   "license": "MIT",
-  "main": "./dist/cli.js",
+  "author": "harbourlark",
+  "main": "./dist/index.js",
   "bin": {
     "crypto-ink-tui": "./dist/cli.js"
   },
@@ -13,24 +14,38 @@
     "typecheck": "tsc --noEmit",
     "start": "node dist/cli.js",
     "once": "node dist/cli.js --once",
-    "smoke": "npm run build && node dist/smoke.js"
+    "smoke": "npm run build && node dist/smoke.js",
+    "prepublishOnly": "npm run typecheck && npm run build"
   },
   "keywords": [
+    "hyperliquid api",
+    "hyperliquid sdk",
+    "hyperliquid typescript sdk",
+    "hyperliquid javascript sdk",
+    "binance api",
+    "binance typescript sdk",
+    "crypto exchange api",
     "ink",
-    "react",
+    "react ink",
     "tui",
+    "terminal dashboard",
     "terminal-ui",
     "cli",
     "hyperliquid",
-    "crypto",
-    "market-data",
-    "typescript",
     "binance",
     "bybit",
     "okx",
+    "bitget",
+    "kucoin",
+    "gateio",
     "coinbase",
     "kraken",
-    "websocket"
+    "htx",
+    "crypto",
+    "market data",
+    "websocket",
+    "typescript",
+    "siebly"
   ],
   "engines": {
     "node": ">=20.0.0"
@@ -55,11 +70,28 @@
     "typescript": "^5.8.0"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/smoke.*",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "SECURITY.md"
   ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/harbourlark/crypto-ink-tui.git"
   },
-  "homepage": "https://github.com/harbourlark/crypto-ink-tui#readme"
+  "homepage": "https://github.com/harbourlark/crypto-ink-tui#readme",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./cli": "./dist/cli.js",
+    "./package.json": "./package.json"
+  },
+  "bugs": {
+    "url": "https://github.com/harbourlark/crypto-ink-tui/issues"
+  }
 }

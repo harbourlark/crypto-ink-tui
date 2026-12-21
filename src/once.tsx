@@ -16,7 +16,7 @@ export async function collectOnce(opts: CliOptions): Promise<OnceResult> {
   try {
     await stream.start();
     const [data, mids] = await Promise.all([
-      fetchDashboard({ symbols: opts.symbols, hlCoin: opts.hlCoin, wallet: opts.wallet }),
+      fetchDashboard({ symbols: opts.symbols, exchanges: opts.exchanges, hlCoin: opts.hlCoin, wallet: opts.wallet, timeoutMs: opts.timeoutMs }),
       stream.nextTick(),
     ]);
     return { data, mids, ticks: stream.ticks };

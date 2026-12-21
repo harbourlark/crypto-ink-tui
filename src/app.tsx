@@ -41,9 +41,9 @@ export function Snapshot({ data, liveMids, ticks, hlCoin }: { data: DashboardDat
   );
 }
 
-export function App({ options, refreshMs }: { options: FetchOptions; refreshMs: number }) {
+export function App({ options, refreshMs, initialView = 'prices' }: { options: FetchOptions; refreshMs: number; initialView?: ViewId }) {
   const { exit } = useApp();
-  const [view, setView] = useState<ViewId>('prices');
+  const [view, setView] = useState<ViewId>(initialView);
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -1,10 +1,16 @@
 # crypto-ink-tui
 
 [![CI](https://github.com/harbourlark/crypto-ink-tui/actions/workflows/ci.yml/badge.svg)](https://github.com/harbourlark/crypto-ink-tui/actions/workflows/ci.yml)
+![version](https://img.shields.io/badge/version-0.1.1-blue)
+![node](https://img.shields.io/badge/node-%3E%3D20-brightgreen)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)
+![Ink](https://img.shields.io/badge/built%20with-Ink-ff69b4)
+![exchanges](https://img.shields.io/badge/exchanges-10-orange)
+![license](https://img.shields.io/badge/licence-MIT-green)
 
-An interactive terminal dashboard built with [Ink](https://github.com/vadimdemedes/ink) and React for Hyperliquid perpetuals and cross-exchange crypto prices, spreads and latency across 10 exchanges.
+An interactive terminal dashboard (TUI) built with [Ink](https://github.com/vadimdemedes/ink) and React for Hyperliquid perpetuals and cross-exchange crypto prices, spreads and latency across 10 exchanges.
 
-No API keys or private keys are needed. Everything shown is public market data, plus optional read-only lookup of any Hyperliquid address.
+No API keys or private keys are needed. Everything shown is public market data, plus an optional read-only lookup of any Hyperliquid address. Every exchange call goes through the typed [Siebly](https://siebly.io) TypeScript SDKs, so the code has no hand-written endpoints, base URLs or raw HTTP calls.
 
 ## Quick start
 
@@ -15,43 +21,90 @@ npm ci && npm run build
 npm start
 ```
 
-## Views and keys
+## Layout
 
-| Key | View |
+```
++--------------------------------------------------------------+
+| crypto-ink-tui   10 exchanges via Siebly SDKs                |
+| [1] Prices  [2] Hyperliquid  [3] Health   [r] refresh [q] quit|
++--------------------------------------------------------------+
+| active view                                                  |
+|   1  Prices:      bid / ask / mid / spread bps per exchange  |
+|   2  Hyperliquid: allMids WS, funding, OI, L2 book, wallet   |
+|   3  Health:      per SDK status and latency                 |
++--------------------------------------------------------------+
+
+  cli.tsx -> args.ts -> validation.ts
+     |
+     v
+  app.tsx (Ink) ---- poll ----> data.ts ----> exchanges.ts
+     |                             |               |
+     | allMids                     v               v
+     v                       clients.ts: one cached Siebly REST client per exchange
+  ws.ts (Hyperliquid WebsocketClient)   hyperliquid, binance, bybit, okx, bitget,
+                                        kucoin, gateio, coinbase, kraken, htx
+```
+
+## Keyboard shortcuts
+
+| Key | Action |
 | --- | --- |
-| `1` | Cross-exchange prices and spreads: best bid, ask, mid and book spread per exchange, plus the max minus min spread across all 10 in bps |
+| `1` | Cross-exchange prices and spreads: best bid, ask, mid and book spread per exchange, plus the max minus min spread in bps |
 | `2` | Hyperliquid perpetuals: live mids from the `allMids` WebSocket, mark price, hourly funding and APR, open interest, 24h volume, L2 order book and optional wallet positions |
 | `3` | Exchange health and latency for each SDK |
-| `r` | Refresh now (it also refreshes every 15 seconds) |
+| `r` | Refresh now (it also refreshes on the `--refresh` interval) |
 | `q` | Quit |
 
-## Options
-
-```bash
-node dist/cli.js --symbols BTC,ETH,SOL --hl-coin ETH
-node dist/cli.js --wallet 0xdfc24b077bc1425ad1dea75bcb6f8158e10df303   # read-only clearinghouse state (HLP vault here)
-node dist/cli.js --once > snapshot.txt                                # render every view once and exit
-```
+## CLI flags
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `--symbols` | `BTC,ETH,SOL` | Base assets to compare across exchanges |
-| `--hl-coin` | `BTC` | Hyperliquid coin for the L2 order book |
-| `--wallet` | none | Hyperliquid address for a read-only position lookup |
-| `--refresh` | `15` | Refresh interval in seconds |
-| `--once` | off | Prints one Ink-rendered snapshot of every view and exits. Used automatically when stdin is not a TTY, so it works in CI, pipes and terminals without raw mode. Exits 1 if any exchange failed |
+| `--symbols <list>` | `BTC,ETH,SOL` | Base assets to compare. Upper cased and deduplicated, up to 20 |
+| `--exchanges <list>` | all 10 | Subset of `hyperliquid,binance,bybit,okx,bitget,kucoin,gateio,coinbase,kraken,htx`, deduplicated |
+| `--hl-coin <coin>` | `BTC` | Hyperliquid coin for the L2 order book |
+| `--wallet <0x...>` | none | Hyperliquid address for a read-only position lookup |
+| `--refresh <seconds>` | `15` | Poll interval, 3 to 3600 seconds |
+| `--timeout <ms>` | `10000` | Per request timeout, 500 to 120000 ms |
+| `--view <name>` | `prices` | Start view: `prices`, `hyperliquid` or `health` |
+| `--once` | off | Prints one Ink snapshot of every view and exits. Used automatically when stdin is not a TTY, so it works in CI and pipes. Exits 1 if any exchange failed |
+| `-h`, `--help` | | Show usage |
+| `-v`, `--version` | | Print the version |
 
-## Smoke test
+Unknown flags and invalid values (bad symbols, unknown exchanges, out of range intervals, malformed addresses) print a clear message and exit with code 2.
 
 ```bash
-npm run smoke
+node dist/cli.js --symbols BTC,ETH,SOL --hl-coin ETH --view hyperliquid
+node dist/cli.js --exchanges binance,okx,hyperliquid --refresh 5
+node dist/cli.js --wallet 0xdfc24b077bc1425ad1dea75bcb6f8158e10df303 --once > snapshot.txt
 ```
 
-Runs against mainnet with no keys: BTC from all 10 exchanges (fails unless 10/10 succeed), Hyperliquid funding, open interest and L2 book, the HLP vault clearinghouse state, one live `allMids` WebSocket tick, and finally the `--once` render, checking that every section and exchange is present in the terminal output. It exits 0 with no open sockets or timers.
+## Programmatic usage
 
-## Exchanges and SDKs
+Importing the package never starts the CLI. The entry point is guarded with `realpathSync`.
 
-All exchange calls go through typed SDKs from [Siebly](https://siebly.io), so the repo has no hand-written endpoints, base URLs or raw HTTP calls. Docs live at [docs.siebly.com](https://docs.siebly.com/), with a Hyperliquid guide at [docs.siebly.com/hyperliquid](https://docs.siebly.com/hyperliquid/). More at [siebly.com](https://siebly.com).
+```ts
+import { compareTickers, fetchDashboard, getPublicClient, MidsStream, validateSymbols } from 'crypto-ink-tui';
+
+const btc = await compareTickers('BTC', ['binance', 'okx', 'hyperliquid']);
+console.log(btc.tickers.map((t) => t.exchange + ' ' + t.midPrice));
+
+const data = await fetchDashboard({ symbols: validateSymbols('btc,eth'), hlCoin: 'BTC', wallet: null });
+console.log(data.health.filter((h) => h.ok).length, 'exchanges healthy');
+
+// Cached Siebly SDK clients, reused across polls
+const binance = getPublicClient('binance');
+
+const stream = new MidsStream(['BTC', 'ETH']);
+await stream.start();
+console.log(await stream.nextTick());
+stream.stop();
+```
+
+Exports include the shared types, `getPublicClient`, `getHyperliquidClient`, `clearClientCache`, `publicClientCacheSize`, the validators and `ValidationError`, the data fetchers, `MidsStream`, and the Ink components (`App`, `Snapshot`, `PricesView`, `HyperliquidView`, `HealthView`) plus `renderOnce`.
+
+## Exchanges and Siebly SDKs
+
+All 10 exchanges use SDKs from [Siebly](https://siebly.io). Read the docs at [docs.siebly.com](https://docs.siebly.com), the Hyperliquid guide at [docs.siebly.com/hyperliquid](https://docs.siebly.com/hyperliquid/), and see every SDK at [siebly.com](https://siebly.com).
 
 | Exchange | npm package | Repository |
 | --- | --- | --- |
@@ -66,22 +119,41 @@ All exchange calls go through typed SDKs from [Siebly](https://siebly.io), so th
 | Kraken | [`@siebly/kraken-api`](https://www.npmjs.com/package/@siebly/kraken-api) | [sieblyio/kraken-api](https://github.com/sieblyio/kraken-api) |
 | HTX | [`@siebly/htx-api`](https://www.npmjs.com/package/@siebly/htx-api) | [sieblyio/htx-api](https://github.com/sieblyio/htx-api) |
 
+Each SDK handles its own base URLs, signing and transport. This repo only creates one public client per exchange (see `src/clients.ts`) and reuses it on every poll.
+
+## Smoke test
+
+```bash
+npm run smoke
+```
+
+Runs live against mainnet with no keys: cold and warm client cache reuse (10/10), prices from all 10 exchanges, health and latency, Hyperliquid funding, open interest, L2 book and HLP vault state, an `allMids` WebSocket tick with clean teardown, strict validation errors, CLI `--help`, `--version` and exit code 2, and a `--once` render containing all three views.
+
 ## Project layout
 
 | File | Purpose |
 | --- | --- |
+| `src/clients.ts` | Lazy cache of one public Siebly REST client per exchange |
+| `src/validation.ts` | `ValidationError` and strict input validators |
 | `src/exchanges.ts` | One order book call per exchange through its SDK, normalised to a ticker |
 | `src/data.ts` | Hyperliquid perp contexts, L2 book, wallet state and the dashboard snapshot |
 | `src/ws.ts` | `allMids` WebSocket stream with clean shutdown |
 | `src/views.tsx`, `src/app.tsx` | Ink components and keyboard navigation |
-| `src/cli.tsx`, `src/once.tsx` | CLI entry point and the one-shot renderer |
+| `src/args.ts`, `src/cli.tsx`, `src/once.tsx` | Argument parsing, CLI entry point and the one-shot renderer |
+| `src/index.ts` | Programmatic API |
 | `src/smoke.tsx` | Live mainnet smoke test |
 
 ## Security
 
 - This dashboard only reads public data and never needs API keys, wallet keys or signing.
-- If you extend it with private endpoints, give each API key only the minimum permissions it needs (read-only for dashboards) and lock it to a strict IP whitelist.
-- On Hyperliquid, use a dedicated API (agent) wallet for any future write integration, never your main wallet key. The `--wallet` lookup needs only a public address.
+- If you extend it with authenticated trading, lock every API key to a strict IP whitelist and grant only the minimum permissions it needs. Never enable withdrawals.
+- On Hyperliquid, sign with a dedicated API wallet rather than your main wallet key. The `--wallet` lookup needs only a public address.
+
+See [SECURITY.md](SECURITY.md) for more.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 

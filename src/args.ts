@@ -1,33 +1,93 @@
+import { ALL_EXCHANGES, type ExchangeId } from './types.js';
+import type { ViewId } from './app.js';
+import {
+  ValidationError,
+  validateCoin,
+  validateEvmAddress,
+  validateExchangeIds,
+  validateIntervalMs,
+  validateSymbols,
+  validateTimeoutMs,
+  validateView,
+} from './validation.js';
+
 export interface CliOptions {
   symbols: string[];
+  exchanges: ExchangeId[];
   hlCoin: string;
   wallet: string | null;
   once: boolean;
   refreshMs: number;
+  timeoutMs: number;
+  view: ViewId;
+  help: boolean;
+  version: boolean;
 }
 
+export const HELP_TEXT = `Usage: crypto-ink-tui [options]
+
+Live terminal dashboard for Hyperliquid perps and prices across 10 exchanges via Siebly SDKs. No API keys needed.
+
+Options:
+  --symbols <list>     Comma separated base assets (default BTC,ETH,SOL)
+  --exchanges <list>   Comma separated exchange ids (default all 10)
+  --hl-coin <coin>     Hyperliquid coin for the L2 book (default BTC)
+  --wallet <0x...>     Optional public Hyperliquid address to watch
+  --refresh <seconds>  Poll interval in seconds, 3 to 3600 (default 15)
+  --timeout <ms>       Per request timeout in ms, 500 to 120000 (default 10000)
+  --view <name>        Start view: prices, hyperliquid or health (default prices)
+  --once               Render every view once and exit (also used when not a TTY)
+  -h, --help           Show this help
+  -v, --version        Print the version
+
+Exchanges: ${ALL_EXCHANGES.join(', ')}`;
+
+export function defaultOptions(): CliOptions {
+  return {
+    symbols: ['BTC', 'ETH', 'SOL'],
+    exchanges: [...ALL_EXCHANGES],
+    hlCoin: 'BTC',
+    wallet: null,
+    once: false,
+    refreshMs: 15_000,
+    timeoutMs: 10_000,
+    view: 'prices',
+    help: false,
+    version: false,
+  };
+}
+
+/** Parses CLI arguments. Throws ValidationError on any bad flag or value. Never exits the process. */
 export function parseArgs(argv: readonly string[]): CliOptions {
-  const opts: CliOptions = { symbols: ['BTC', 'ETH', 'SOL'], hlCoin: 'BTC', wallet: null, once: false, refreshMs: 15_000 };
+  const opts = defaultOptions();
   for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    const next = () => {
+    const raw = argv[i];
+    const eq = raw.startsWith('--') ? raw.indexOf('=') : -1;
+    const arg = eq > 0 ? raw.slice(0, eq) : raw;
+    const inline = eq > 0 ? raw.slice(eq + 1) : undefined;
+    const next = (): string => {
+      if (inline !== undefined) return inline;
       const v = argv[++i];
-      if (v === undefined) throw new Error('Missing value for ' + arg);
+      if (v === undefined || v.startsWith('--')) throw new ValidationError('Missing value for ' + arg);
       return v;
     };
-    if (arg === '--symbols') opts.symbols = next().split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
-    else if (arg === '--hl-coin') opts.hlCoin = next().trim().toUpperCase();
-    else if (arg === '--wallet') {
-      const w = next().trim();
-      if (!/^0x[a-fA-F0-9]{40}$/.test(w)) throw new Error('--wallet must be a 0x address');
-      opts.wallet = w;
-    } else if (arg === '--once') opts.once = true;
-    else if (arg === '--refresh') opts.refreshMs = Math.max(3000, Number(next()) * 1000);
-    else if (arg === '--help' || arg === '-h') {
-      console.log('Usage: crypto-ink-tui [--symbols BTC,ETH,SOL] [--hl-coin BTC] [--wallet 0x...] [--refresh 15] [--once]');
-      process.exit(0);
-    } else throw new Error('Unknown argument ' + arg);
+    const num = (v: string): number => {
+      if (!/^-?\d+(\.\d+)?$/.test(v.trim())) throw new ValidationError(arg + ' expects a number, got "' + v + '"');
+      return Number(v);
+    };
+    switch (arg) {
+      case '--symbols': opts.symbols = validateSymbols(next()); break;
+      case '--exchanges': opts.exchanges = validateExchangeIds(next()); break;
+      case '--hl-coin': opts.hlCoin = validateCoin(next()); break;
+      case '--wallet': opts.wallet = validateEvmAddress(next()); break;
+      case '--refresh': opts.refreshMs = validateIntervalMs(Math.round(num(next()) * 1000)); break;
+      case '--timeout': opts.timeoutMs = validateTimeoutMs(num(next())); break;
+      case '--view': opts.view = validateView(next()); break;
+      case '--once': opts.once = true; break;
+      case '--help': case '-h': opts.help = true; break;
+      case '--version': case '-v': opts.version = true; break;
+      default: throw new ValidationError('Unknown argument ' + raw + '. Run crypto-ink-tui --help');
+    }
   }
-  if (opts.symbols.length === 0) throw new Error('--symbols needs at least one symbol');
   return opts;
 }

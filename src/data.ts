@@ -1,6 +1,7 @@
-import { RestClient } from '@siebly/hyperliquid-api';
+import { getHyperliquidClient } from './clients.js';
+import { validateCoin, validateEvmAddress, validateExchangeIds, validateSymbols, validateTimeoutMs } from './validation.js';
 import { compareTickers, EXCHANGE_DESCRIPTORS } from './exchanges.js';
-import type { CompareTickersResult, ExchangeId } from './types.js';
+import { ALL_EXCHANGES, type CompareTickersResult, type ExchangeId } from './types.js';
 
 export interface PerpRow {
   coin: string;
@@ -64,11 +65,11 @@ export interface FetchOptions {
   symbols: string[];
   hlCoin: string;
   wallet: string | null;
+  exchanges?: readonly ExchangeId[];
   bookLevels?: number;
   timeoutMs?: number;
 }
 
-const hl = new RestClient();
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -80,7 +81,7 @@ function round(value: number, dp = 2): number {
 }
 
 export async function fetchPerps(coins: readonly string[]): Promise<PerpRow[]> {
-  const [meta, contexts] = await hl.getPerpAssetContexts();
+  const [meta, contexts] = await getHyperliquidClient().getPerpAssetContexts();
   const wanted = new Set(coins);
   const rows: PerpRow[] = [];
   meta.universe.forEach((asset, i) => {
@@ -102,7 +103,7 @@ export async function fetchPerps(coins: readonly string[]): Promise<PerpRow[]> {
 }
 
 export async function fetchBook(coin: string, levels = 8): Promise<HyperliquidBook> {
-  const book = await hl.getOrderBook({ coin });
+  const book = await getHyperliquidClient().getOrderBook({ coin });
   if (!book?.levels) throw new Error('No L2 book for ' + coin);
   const [bids, asks] = book.levels;
   const map = (l: { px: string; sz: string }): BookRow => ({ price: Number(l.px), size: Number(l.sz) });
@@ -113,7 +114,7 @@ export async function fetchBook(coin: string, levels = 8): Promise<HyperliquidBo
 }
 
 export async function fetchWallet(address: string): Promise<WalletState> {
-  const summary = await hl.getPerpAccountSummary({ user: address });
+  const summary = await getHyperliquidClient().getPerpAccountSummary({ user: address });
   return {
     address,
     accountValue: Number(summary.marginSummary.accountValue),
@@ -129,8 +130,8 @@ export async function fetchWallet(address: string): Promise<WalletState> {
   };
 }
 
-export function buildHealth(results: readonly CompareTickersResult[]): HealthRow[] {
-  return EXCHANGE_DESCRIPTORS.map((d) => {
+export function buildHealth(results: readonly CompareTickersResult[], exchanges: readonly ExchangeId[] = ALL_EXCHANGES): HealthRow[] {
+  return EXCHANGE_DESCRIPTORS.filter((d) => exchanges.includes(d.id)).map((d) => {
     const latencies: number[] = [];
     let error: string | null = null;
     for (const r of results) {
@@ -147,16 +148,20 @@ export function buildHealth(results: readonly CompareTickersResult[]): HealthRow
 export async function fetchDashboard(opts: FetchOptions): Promise<DashboardData> {
   const started = performance.now();
   const errors: string[] = [];
-  const timeoutMs = opts.timeoutMs ?? 10_000;
-  const perpCoins = [...new Set([...opts.symbols, opts.hlCoin])];
-  const [prices, perps, book, wallet] = await Promise.all([
-    Promise.all(opts.symbols.map((s) => compareTickers(s, undefined, timeoutMs))),
+  const symbols = validateSymbols(opts.symbols);
+  const hlCoin = validateCoin(opts.hlCoin);
+  const wallet = opts.wallet ? validateEvmAddress(opts.wallet) : null;
+  const exchanges = validateExchangeIds(opts.exchanges ?? ALL_EXCHANGES);
+  const timeoutMs = validateTimeoutMs(opts.timeoutMs ?? 10_000);
+  const perpCoins = [...new Set([...symbols, hlCoin])];
+  const [prices, perps, book, walletState] = await Promise.all([
+    Promise.all(symbols.map((s) => compareTickers(s, exchanges, timeoutMs))),
     fetchPerps(perpCoins).catch((err: unknown) => { errors.push('hyperliquid perps: ' + message(err)); return []; }),
-    fetchBook(opts.hlCoin, opts.bookLevels).catch((err: unknown) => { errors.push('hyperliquid l2: ' + message(err)); return null; }),
-    opts.wallet
-      ? fetchWallet(opts.wallet).catch((err: unknown) => { errors.push('hyperliquid wallet: ' + message(err)); return null; })
+    fetchBook(hlCoin, opts.bookLevels).catch((err: unknown) => { errors.push('hyperliquid l2: ' + message(err)); return null; }),
+    wallet
+      ? fetchWallet(wallet).catch((err: unknown) => { errors.push('hyperliquid wallet: ' + message(err)); return null; })
       : Promise.resolve(null),
   ]);
   for (const p of prices) for (const e of p.errors) errors.push(e.exchange + ' ' + p.symbol + ': ' + e.message);
-  return { fetchedAt: new Date(), durationMs: Math.round(performance.now() - started), prices, perps, book, wallet, health: buildHealth(prices), errors };
+  return { fetchedAt: new Date(), durationMs: Math.round(performance.now() - started), prices, perps, book, wallet: walletState, health: buildHealth(prices, exchanges), errors };
 }

@@ -1,6 +1,6 @@
 {
   "name": "crypto-ink-tui",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Interactive React Ink terminal dashboard (TUI) for Hyperliquid perps and cross-exchange crypto prices, spreads and latency across 10 exchanges via the Siebly TypeScript SDKs. No API keys needed.",
   "type": "module",
   "license": "MIT",
@@ -15,7 +15,8 @@
     "start": "node dist/cli.js",
     "once": "node dist/cli.js --once",
     "smoke": "npm run build && node dist/smoke.js",
-    "prepublishOnly": "npm run typecheck && npm run build"
+    "prepublishOnly": "npm run typecheck && npm run build && npm test",
+    "test": "node --test test/*.test.mjs"
   },
   "keywords": [
     "hyperliquid api",
@@ -87,6 +88,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./analytics": {
+      "types": "./dist/analytics.d.ts",
+      "import": "./dist/analytics.js"
     },
     "./cli": "./dist/cli.js",
     "./package.json": "./package.json"

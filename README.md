@@ -1,7 +1,7 @@
 # crypto-ink-tui
 
 [![CI](https://github.com/harbourlark/crypto-ink-tui/actions/workflows/ci.yml/badge.svg)](https://github.com/harbourlark/crypto-ink-tui/actions/workflows/ci.yml)
-![version](https://img.shields.io/badge/version-0.1.1-blue)
+![version](https://img.shields.io/badge/version-0.2.0-blue)
 ![node](https://img.shields.io/badge/node-%3E%3D20-brightgreen)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)
 ![Ink](https://img.shields.io/badge/built%20with-Ink-ff69b4)
@@ -67,6 +67,7 @@ npm start
 | `--timeout <ms>` | `10000` | Per request timeout, 500 to 120000 ms |
 | `--view <name>` | `prices` | Start view: `prices`, `hyperliquid` or `health` |
 | `--once` | off | Prints one Ink snapshot of every view and exits. Used automatically when stdin is not a TTY, so it works in CI and pipes. Exits 1 if any exchange failed |
+| `--json` | off | Fetches once and prints a machine-readable JSON snapshot (including spread, book imbalance, funding, and health analytics) |
 | `-h`, `--help` | | Show usage |
 | `-v`, `--version` | | Print the version |
 
@@ -76,6 +77,7 @@ Unknown flags and invalid values (bad symbols, unknown exchanges, out of range i
 node dist/cli.js --symbols BTC,ETH,SOL --hl-coin ETH --view hyperliquid
 node dist/cli.js --exchanges binance,okx,hyperliquid --refresh 5
 node dist/cli.js --wallet 0xdfc24b077bc1425ad1dea75bcb6f8158e10df303 --once > snapshot.txt
+node dist/cli.js --json --symbols BTC,ETH --exchanges hyperliquid,binance,okx | jq '.spreadSummaries'
 ```
 
 ## Programmatic usage
@@ -84,6 +86,7 @@ Importing the package never starts the CLI. The entry point is guarded with `rea
 
 ```ts
 import { compareTickers, fetchDashboard, getPublicClient, MidsStream, validateSymbols } from 'crypto-ink-tui';
+import { summariseCrossExchangeSpread, computeBookImbalance, rankFundingExtremes } from 'crypto-ink-tui/analytics';
 
 const btc = await compareTickers('BTC', ['binance', 'okx', 'hyperliquid']);
 console.log(btc.tickers.map((t) => t.exchange + ' ' + t.midPrice));
@@ -121,13 +124,15 @@ All 10 exchanges use SDKs from [Siebly](https://siebly.io). Read the docs at [do
 
 Each SDK handles its own base URLs, signing and transport. This repo only creates one public client per exchange (see `src/clients.ts`) and reuses it on every poll.
 
-## Smoke test
+## Tests and smoke check
 
 ```bash
-npm run smoke
+npm test       # zero-network node:test unit suite
+npm run smoke  # live mainnet checks across all 10 active Siebly SDKs
 ```
 
-Runs live against mainnet with no keys: cold and warm client cache reuse (10/10), prices from all 10 exchanges, health and latency, Hyperliquid funding, open interest, L2 book and HLP vault state, an `allMids` WebSocket tick with clean teardown, strict validation errors, CLI `--help`, `--version` and exit code 2, and a `--once` render containing all three views.
+The live smoke suite
+ runs live against mainnet with no keys: cold and warm client cache reuse (10/10), prices from all 10 exchanges, health and latency, Hyperliquid funding, open interest, L2 book and HLP vault state, an `allMids` WebSocket tick with clean teardown, strict validation errors, CLI `--help`, `--version` and exit code 2, and a `--once` render containing all three views.
 
 ## Project layout
 
@@ -137,6 +142,7 @@ Runs live against mainnet with no keys: cold and warm client cache reuse (10/10)
 | `src/validation.ts` | `ValidationError` and strict input validators |
 | `src/exchanges.ts` | One order book call per exchange through its SDK, normalised to a ticker |
 | `src/data.ts` | Hyperliquid perp contexts, L2 book, wallet state and the dashboard snapshot |
+| `src/analytics.ts` | Pure spread, L2 book imbalance, funding extremes, health latency, and JSON snapshot helpers |
 | `src/ws.ts` | `allMids` WebSocket stream with clean shutdown |
 | `src/views.tsx`, `src/app.tsx` | Ink components and keyboard navigation |
 | `src/args.ts`, `src/cli.tsx`, `src/once.tsx` | Argument parsing, CLI entry point and the one-shot renderer |

@@ -17,6 +17,7 @@ export interface CliOptions {
   hlCoin: string;
   wallet: string | null;
   once: boolean;
+  json: boolean;
   refreshMs: number;
   timeoutMs: number;
   view: ViewId;
@@ -37,6 +38,7 @@ Options:
   --timeout <ms>       Per request timeout in ms, 500 to 120000 (default 10000)
   --view <name>        Start view: prices, hyperliquid or health (default prices)
   --once               Render every view once and exit (also used when not a TTY)
+  --json               Fetch once and print a machine-readable JSON snapshot
   -h, --help           Show this help
   -v, --version        Print the version
 
@@ -49,6 +51,7 @@ export function defaultOptions(): CliOptions {
     hlCoin: 'BTC',
     wallet: null,
     once: false,
+    json: false,
     refreshMs: 15_000,
     timeoutMs: 10_000,
     view: 'prices',
@@ -84,6 +87,7 @@ export function parseArgs(argv: readonly string[]): CliOptions {
       case '--timeout': opts.timeoutMs = validateTimeoutMs(num(next())); break;
       case '--view': opts.view = validateView(next()); break;
       case '--once': opts.once = true; break;
+      case '--json': opts.json = true; break;
       case '--help': case '-h': opts.help = true; break;
       case '--version': case '-v': opts.version = true; break;
       default: throw new ValidationError('Unknown argument ' + raw + '. Run crypto-ink-tui --help');

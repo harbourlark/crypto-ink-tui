@@ -2,6 +2,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { render } from 'ink';
+import { buildJsonSnapshot } from './analytics.js';
 import { App } from './app.js';
 import { HELP_TEXT, parseArgs, type CliOptions } from './args.js';
 import { collectOnce, renderOnce } from './once.js';
@@ -22,6 +23,13 @@ export async function main(argv: readonly string[]): Promise<number> {
   }
   if (opts.help) { console.log(HELP_TEXT); return 0; }
   if (opts.version) { console.log(readVersion()); return 0; }
+
+  if (opts.json) {
+    const result = await collectOnce(opts);
+    const snapshot = buildJsonSnapshot(result.data, result.mids, result.ticks);
+    console.log(JSON.stringify(snapshot, null, 2));
+    return result.data.errors.length > 0 ? 1 : 0;
+  }
 
   if (opts.once || !process.stdin.isTTY) {
     const result = await collectOnce(opts);

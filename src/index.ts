@@ -1,6 +1,7 @@
 export * from './types.js';
 export * from './clients.js';
 export * from './validation.js';
+export * from './analytics.js';
 export { EXCHANGE_DESCRIPTORS, isExchangeId, normalizeBase, fetchExchangeOrderBook, bookToTicker, fetchTicker, compareTickers } from './exchanges.js';
 export * from './data.js';
 export { MidsStream, type MidsListener } from './ws.js';

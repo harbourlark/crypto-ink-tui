@@ -1,4 +1,10 @@
 import { Box, Text } from 'ink';
+import {
+  computeBookImbalance,
+  rankFundingExtremes,
+  summariseCrossExchangeSpread,
+  summariseHealth,
+} from './analytics.js';
 import { EXCHANGE_DESCRIPTORS } from './exchanges.js';
 import type { DashboardData } from './data.js';
 import { compact, pct, usd } from './format.js';
@@ -18,14 +24,14 @@ export function PricesView({ data }: { data: DashboardData }) {
     <Box flexDirection="column">
       <Text bold color="cyan">Cross-Exchange Prices & Spreads</Text>
       {data.prices.map((p) => {
-        const mids = p.tickers.map((t) => t.midPrice);
-        const min = Math.min(...mids);
-        const max = Math.max(...mids);
-        const spread = mids.length > 1 ? ((max - min) / ((max + min) / 2)) * 10_000 : 0;
+        const summary = summariseCrossExchangeSpread(p);
         const sorted = [...p.tickers].sort((a, b) => a.midPrice - b.midPrice);
         return (
           <Box key={p.symbol} flexDirection="column" marginTop={1}>
-            <Text bold>{p.symbol}  {p.tickers.length}/{p.tickers.length + p.errors.length} exchanges  cross spread {spread.toFixed(2)} bps</Text>
+            <Text bold>
+              {p.symbol}  {p.tickers.length}/{p.tickers.length + p.errors.length} exchanges  cross spread {summary.crossSpreadBps.toFixed(2)} bps
+              {summary.cheapestVenue && summary.richestVenue ? `  low ${name(summary.cheapestVenue)} / high ${name(summary.richestVenue)}` : ''}
+            </Text>
             <Box>
               <Cell w={14} bold>Exchange</Cell><Cell w={14} bold>Market</Cell><Cell w={14} bold>Bid</Cell><Cell w={14} bold>Ask</Cell><Cell w={14} bold>Mid</Cell><Cell w={10} bold>Bps</Cell>
             </Box>
@@ -35,7 +41,7 @@ export function PricesView({ data }: { data: DashboardData }) {
                 <Cell w={14} color="gray">{t.market}</Cell>
                 <Cell w={14} color="green">{usd(t.bestBid)}</Cell>
                 <Cell w={14} color="red">{usd(t.bestAsk)}</Cell>
-                <Cell w={14} color={t.midPrice === min ? 'green' : t.midPrice === max ? 'red' : undefined}>{usd(t.midPrice)}</Cell>
+                <Cell w={14} color={t.midPrice === summary.minMid ? 'green' : t.midPrice === summary.maxMid ? 'red' : undefined}>{usd(t.midPrice)}</Cell>
                 <Cell w={10}>{t.spreadBps.toFixed(2)}</Cell>
               </Box>
             ))}
@@ -49,6 +55,8 @@ export function PricesView({ data }: { data: DashboardData }) {
 
 export function HyperliquidView({ data, liveMids, ticks, hlCoin }: { data: DashboardData; liveMids: Record<string, number>; ticks: number; hlCoin: string }) {
   const book = data.book;
+  const funding = rankFundingExtremes(data.perps);
+  const imbalance = book ? computeBookImbalance(book) : null;
   return (
     <Box flexDirection="column">
       <Text bold color="magenta">Hyperliquid Perpetuals</Text>
@@ -67,18 +75,23 @@ export function HyperliquidView({ data, liveMids, ticks, hlCoin }: { data: Dashb
             <Cell w={12}>{compact(p.dayVolumeUsd)}</Cell>
           </Box>
         ))}
-        <Text color="gray">allMids WebSocket ticks: {ticks}</Text>
+        <Text color="gray">
+          allMids WebSocket ticks: {ticks}
+          {funding.averageAprPercent !== null ? `  |  avg APR ${pct(funding.averageAprPercent, 2)}  |  tracked OI ${compact(funding.totalOpenInterestUsd)}  |  24h vol ${compact(funding.totalDayVolumeUsd)}` : ''}
+        </Text>
       </Box>
-      {book && (
+      {book && imbalance && (
         <Box marginTop={1} flexDirection="column">
-          <Text bold>L2 order book {book.coin} (spread {book.spreadBps ?? '-'} bps)</Text>
+          <Text bold>
+            L2 order book {book.coin} (spread {book.spreadBps ?? '-'} bps, imbalance {(imbalance.imbalanceRatio * 100).toFixed(1)}% {imbalance.bias})
+          </Text>
           <Box>
             <Box flexDirection="column" width={30}>
-              <Text bold color="green">Bids</Text>
+              <Text bold color="green">Bids ({compact(imbalance.bidNotionalUsd)})</Text>
               {book.bids.map((l, i) => <Text key={i} color="green">{usd(l.price).padEnd(14)}{String(l.size)}</Text>)}
             </Box>
             <Box flexDirection="column" width={30}>
-              <Text bold color="red">Asks</Text>
+              <Text bold color="red">Asks ({compact(imbalance.askNotionalUsd)})</Text>
               {book.asks.map((l, i) => <Text key={i} color="red">{usd(l.price).padEnd(14)}{String(l.size)}</Text>)}
             </Box>
           </Box>
@@ -99,10 +112,10 @@ export function HyperliquidView({ data, liveMids, ticks, hlCoin }: { data: Dashb
 }
 
 export function HealthView({ data }: { data: DashboardData }) {
-  const ok = data.health.filter((h) => h.ok).length;
+  const summary = summariseHealth(data.health);
   return (
     <Box flexDirection="column">
-      <Text bold color="green">Exchange Health & Latency ({ok}/{data.health.length} ok)</Text>
+      <Text bold color="green">Exchange Health & Latency ({summary.okCount}/{summary.totalCount} ok)</Text>
       <Box marginTop={1}>
         <Cell w={14} bold>Exchange</Cell><Cell w={28} bold>Siebly SDK</Cell><Cell w={8} bold>Status</Cell><Cell w={12} bold>Latency</Cell>
       </Box>
@@ -115,7 +128,12 @@ export function HealthView({ data }: { data: DashboardData }) {
           {h.error && <Text color="red" wrap="truncate">{h.error}</Text>}
         </Box>
       ))}
-      <Text color="gray">Full refresh took {data.durationMs} ms</Text>
+      <Text color="gray">
+        Full refresh took {data.durationMs} ms
+        {summary.medianLatencyMs !== null ? `  |  median ${summary.medianLatencyMs} ms` : ''}
+        {summary.fastest ? `  |  fastest ${summary.fastest.name} (${summary.fastest.latencyMs} ms)` : ''}
+        {summary.slowest ? `  |  slowest ${summary.slowest.name} (${summary.slowest.latencyMs} ms)` : ''}
+      </Text>
     </Box>
   );
 }

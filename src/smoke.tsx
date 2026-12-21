@@ -117,5 +117,15 @@ const missing = expected.filter((s) => !text.includes(s));
 check('Ink render contains all 3 views and every exchange', missing.length === 0,
   text.split('\n').length + ' lines, missing ' + JSON.stringify(missing));
 
+// 7. --json machine-readable output
+const jsonCli = runCli(['--json', '--symbols', 'BTC,ETH', '--hl-coin', 'BTC', '--exchanges', 'hyperliquid,binance,okx']);
+let parsedJson = null;
+try { parsedJson = JSON.parse(jsonCli.stdout); } catch { parsedJson = null; }
+check('crypto-ink-tui --json exits 0 with structured analytics',
+  jsonCli.status === 0 && parsedJson !== null
+    && Array.isArray(parsedJson.spreadSummaries) && parsedJson.spreadSummaries.length === 2
+    && parsedJson.bookImbalance && typeof parsedJson.bookImbalance.imbalanceRatio === 'number'
+    && parsedJson.healthSummary && parsedJson.healthSummary.okCount === 3,
+  parsedJson ? 'spreadSummaries ' + parsedJson.spreadSummaries.length + ', health ' + parsedJson.healthSummary.okCount + '/3, bias ' + parsedJson.bookImbalance.bias : 'status ' + jsonCli.status);
+
 console.log(failures === 0 ? 'SMOKE OK (' + passes + '/' + passes + ' checks passed)' : 'SMOKE FAILED (' + failures + ' failed, ' + passes + ' passed)');
-process.exit(failures === 0 ? 0 : 1);

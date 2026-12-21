@@ -81,7 +81,7 @@
     "type": "git",
     "url": "git+https://github.com/harbourlark/crypto-ink-tui.git"
   },
-  "homepage": "https://github.com/harbourlark/crypto-ink-tui#readme",
+  "homepage": "https://docs.siebly.com/",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {

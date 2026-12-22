@@ -1,7 +1,7 @@
 # crypto-ink-tui
 
 [![CI](https://github.com/harbourlark/crypto-ink-tui/actions/workflows/ci.yml/badge.svg)](https://github.com/harbourlark/crypto-ink-tui/actions/workflows/ci.yml)
-![version](https://img.shields.io/badge/version-0.2.0-blue)
+[![npm](https://img.shields.io/npm/v/crypto-ink-tui.svg)](https://www.npmjs.com/package/crypto-ink-tui)
 ![node](https://img.shields.io/badge/node-%3E%3D20-brightgreen)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)
 ![Ink](https://img.shields.io/badge/built%20with-Ink-ff69b4)
